@@ -49,12 +49,41 @@ pipeline {
             }
         }
 
-        // >>> [SEGURIDAD]: aquí van las etapas "Security Review (SAST)" y "Dependency Management"
+        stage('Security Review (SAST)') {
+            steps {
+                script {
+                    sh 'bandit -q -f json -o reports/bandit.json app.py || true'
+                    def rc = sh(returnStatus: true, script: 'bandit -ll -f txt -o reports/bandit.txt app.py')
+                    sh 'cat reports/bandit.txt; test -s reports/bandit.json'
+                    if (rc != 0) { unstable('Bandit: hallazgos Medium/High o error') }
+                }
+            }
+        }
+        stage('Dependency Management') {
+            steps {
+                script {
+                    def rc = sh(returnStatus: true, script: 'pip-audit -r requirements.txt -r requirements-dev.txt -f json -o reports/pip-audit.json > reports/pip-audit.txt 2>&1')
+                    def informe = sh(returnStatus: true, script: 'cat reports/pip-audit.txt; test -s reports/pip-audit.json && cat reports/pip-audit.json')
+                    if (rc != 0 || informe != 0) { unstable('pip-audit: hallazgos o error de auditoría') }
+                }
+            }
+        }
 
-        // >>> [ZAP]: aquí van las etapas "Deploy Staging" y "DAST - OWASP ZAP"
+        stage('Deploy Staging') {
+            steps { sh 'bash scripts/deploy.sh staging 5001' }
+        }
+        stage('DAST - OWASP ZAP') {
+            steps {
+                script {
+                    def rc = sh(returnStatus: true, script: 'python3 scripts/zap_scan.py http://jenkins:5001')
+                    if (rc == 2) { unstable('ZAP: alertas High/Medium') }
+                    else if (rc != 0) { error('Error de ejecución de ZAP') }
+                }
+            }
+        }
 
         stage('Deploy Producción') {
-            // >>> [GATE]: aquí va la condición "when" que protege producción
+            when { expression { currentBuild.currentResult == 'SUCCESS' } }
             steps {
                 sh 'bash scripts/deploy.sh produccion 5000'
                 script { env.PRODUCCION = env.APP_VERSION }
