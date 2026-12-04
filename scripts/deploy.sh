@@ -35,6 +35,23 @@ cd "$DESTINO"
 echo ">> [$ENTORNO] 4/4 Iniciando la aplicación (versión $APP_VERSION)"
 # JENKINS_NODE_COOKIE=dontKillMe evita que Jenkins detenga la app al terminar el build.
 # Escucha en 0.0.0.0 DENTRO del contenedor; Docker la publica solo en 127.0.0.1 de tu equipo.
+# Secretos por entorno, almacenados fuera de Git con permisos restrictivos.
+if [ ! -f .app-secrets ]; then
+  umask 077
+  .venv/bin/python - <<'PYSECRETS' > .app-secrets
+import secrets
+from werkzeug.security import generate_password_hash
+from pathlib import Path
+password = secrets.token_urlsafe(24)
+Path('.admin-password').write_text(password + '\n')
+print('SECRET_KEY=' + secrets.token_hex(32))
+print("ADMIN_CLAVE_HASH='" + generate_password_hash(password) + "'")
+PYSECRETS
+  umask 022
+fi
+set -a
+source ./.app-secrets
+set +a
 APP_VERSION="$APP_VERSION" DB_PATH="$DESTINO/alumnos.db" JENKINS_NODE_COOKIE=dontKillMe \
   setsid nohup .venv/bin/gunicorn --bind "0.0.0.0:$PUERTO" --workers 1 --threads 4 \
   --access-logfile access.log app:app < /dev/null > app.log 2>&1 &
