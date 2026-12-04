@@ -10,6 +10,8 @@ import os
 import re
 import sqlite3
 import time
+from collections import deque
+from threading import Lock
 
 from flask import Flask, Response, g, jsonify, render_template_string, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -26,6 +28,12 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 VERSION = os.environ.get("APP_VERSION", "dev")
 ## Archivo SQLite con los alumnos (cada entorno usa el suyo).
 DB_PATH = os.environ.get("DB_PATH", "alumnos.db")
+
+# Ventana de cinco fallos por IP en 60 segundos (un worker en este laboratorio).
+INTENTOS = {}
+INTENTOS_LOCK = Lock()
+MAX_INTENTOS = 5
+VENTANA = 60
 
 ALUMNOS_INICIALES = [
     (1, "Ana Pérez", "Ingeniería en Informática", 6.1),
@@ -219,11 +227,27 @@ def login():
     """
     usuario = request.form.get("usuario", "")
     clave = request.form.get("clave", "")
-    if usuario == ADMIN_USUARIO and check_password_hash(ADMIN_CLAVE_HASH, clave):
-        LOGIN_EXITOSOS.inc()
-        return jsonify({"mensaje": "Bienvenido, administrador"})
+    origen = request.remote_addr or "desconocido"
+    ahora = time.monotonic()
+    with INTENTOS_LOCK:
+        for ip in list(INTENTOS):
+            if not INTENTOS[ip] or ahora - INTENTOS[ip][-1] >= VENTANA:
+                del INTENTOS[ip]
+        historial = INTENTOS.setdefault(origen, deque())
+        while historial and ahora - historial[0] >= VENTANA:
+            historial.popleft()
+        if len(historial) >= MAX_INTENTOS:
+            LOGIN_FALLIDOS.inc()
+            SOSPECHOSAS.labels(tipo="fuerza_bruta").inc()
+            return jsonify({"error": "Demasiados intentos"}), 429, {"Retry-After": str(VENTANA)}
+        valida = check_password_hash(ADMIN_CLAVE_HASH, clave)
+        if usuario == ADMIN_USUARIO and valida:
+            INTENTOS.pop(origen, None)
+            LOGIN_EXITOSOS.inc()
+            return jsonify({"mensaje": "Bienvenido, administrador"})
+        historial.append(ahora)
     LOGIN_FALLIDOS.inc()
-    app.logger.warning("Login fallido para el usuario '%s' desde %s", usuario, request.remote_addr)
+    app.logger.warning("Login fallido desde %s", request.remote_addr)
     return jsonify({"error": "Credenciales inválidas"}), 401
 
 
