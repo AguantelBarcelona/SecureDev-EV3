@@ -87,6 +87,6 @@ Historial relevante: `37ab196` base vulnerable; `85e4336` CI de seguridad; `2b3a
 - Producción: se despliega solo tras superar los controles; se comprueban disponibilidad y versión. No se ocultan hallazgos.
 - Operación: Prometheus y Grafana permiten detectar fallos de login y solicitudes sospechosas; se analiza, clasifica, contiene y verifica cada incidente. Las simulaciones son exclusivamente locales y autorizadas.
 - Parcheo: revisar PR y CVE, verificar pruebas y auditorías, documentar versiones anterior y final y riesgos residuales.
-- Auditoría: conservar reportes, SHA, PR y evidencias numeradas; no divulgar credenciales. El repositorio permanece privado y debe concederse acceso de lectura al evaluador cuando corresponda.
+- Auditoría: conservar reportes, SHA, PR y evidencias numeradas; no divulgar credenciales. El repositorio es publico para facilitar la revision del evaluador.
 
 **Conclusión:** los análisis finales observados no reportaron hallazgos Bandit, vulnerabilidades conocidas de dependencias ni alertas ZAP de riesgo alto, medio o bajo. El pipeline permitió el despliegue y la simulación demostró bloqueo de intentos y detección de actividad anómala sin pérdida de disponibilidad observada. Los hallazgos informativos y las limitaciones de monitorización se mantienen explícitamente documentados.
